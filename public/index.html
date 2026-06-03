@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>뭐먹지?</title>
+    <link rel="stylesheet" href="/styles.css" />
+    <script src="/socket.io/socket.io.js" defer></script>
+    <script src="/app.js" type="module" defer></script>
+  </head>
+  <body>
+    <main class="app-shell">
+      <section id="joinView" class="join-card">
+        <p class="eyebrow">Realtime lunch roulette</p>
+        <h1>뭐먹지?</h1>
+        <p class="join-copy">오늘 먹을 걸 같이 정해요. 이름만 입력하면 바로 참여할 수 있어요.</p>
+        <form id="joinForm" class="join-form">
+          <label for="nameInput">이름</label>
+          <input id="nameInput" name="name" maxlength="24" autocomplete="nickname" placeholder="이름을 입력하세요" required />
+          <button type="submit">참여하기</button>
+        </form>
+      </section>
+
+      <section id="mainView" class="main-view hidden">
+        <header class="top-bar">
+          <div>
+            <p class="eyebrow">같이 고르는 식사 룰렛</p>
+            <h1>뭐먹지?</h1>
+          </div>
+          <div class="presence">
+            <span id="participantCount">0명 접속 중</span>
+            <div id="avatars" class="avatars" aria-label="접속자"></div>
+          </div>
+        </header>
+
+        <section class="content-grid">
+          <article class="roulette-card">
+            <div class="result-pill" id="statusText">후보를 추가해 주세요</div>
+            <div class="wheel-wrap">
+              <div class="pointer"></div>
+              <div id="wheel" class="wheel empty">
+                <div class="wheel-center">
+                  <span id="wheelCenter">돌려볼까요?</span>
+                </div>
+              </div>
+            </div>
+            <div id="resultCard" class="result-card hidden"></div>
+            <button id="spinButton" class="primary-action" disabled>룰렛 돌리기</button>
+          </article>
+
+          <aside class="side-panel">
+            <form id="candidateForm" class="candidate-form">
+              <label for="candidateInput">메뉴/가게 후보</label>
+              <div class="input-row">
+                <input id="candidateInput" maxlength="60" placeholder="예: 돈까스, 역삼 순두부" />
+                <button type="submit">추가</button>
+              </div>
+            </form>
+
+            <section>
+              <div class="section-title">
+                <h2>후보 리스트</h2>
+                <span id="candidateCount">0개</span>
+              </div>
+              <ul id="candidateList" class="candidate-list"></ul>
+            </section>
+          </aside>
+        </section>
+      </section>
+    </main>
+
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+  </body>
+</html>

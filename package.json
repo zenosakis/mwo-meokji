@@ -1,0 +1,15 @@
+{
+  "name": "mwo-meokji",
+  "version": "0.1.0",
+  "private": true,
+  "description": "실시간 식사 메뉴/가게 룰렛 웹앱 '뭐먹지?' MVP",
+  "type": "module",
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "socket.io": "^4.7.5"
+  }
+}
