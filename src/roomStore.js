@@ -3,6 +3,19 @@ import { randomUUID } from 'node:crypto';
 const MAX_NAME_LENGTH = 24;
 const MAX_CANDIDATE_LENGTH = 60;
 
+function createInitialRouletteState() {
+  return {
+    status: 'idle',
+    round: 0,
+    startedBy: null,
+    startedAt: null,
+    durationMs: 3600,
+    seed: null,
+    winnerId: null,
+    winnerName: null,
+  };
+}
+
 export function normalizeText(value) {
   return String(value ?? '')
     .normalize('NFKC')
@@ -26,16 +39,7 @@ export class RoomStore {
     this.participants = new Map();
     this.connections = new Map();
     this.candidates = new Map();
-    this.roulette = {
-      status: 'idle',
-      round: 0,
-      startedBy: null,
-      startedAt: null,
-      durationMs: 3600,
-      seed: null,
-      winnerId: null,
-      winnerName: null,
-    };
+    this.roulette = createInitialRouletteState();
   }
 
   join({ clientId, connectionId, name }) {
@@ -71,6 +75,31 @@ export class RoomStore {
     }
 
     return this.snapshot();
+  }
+
+  renameParticipant({ clientId, name }) {
+    const participant = this.participants.get(clientId);
+    if (!participant) {
+      return { ok: false, reason: '먼저 이름을 입력하고 참여해 주세요.' };
+    }
+
+    const safeName = cleanDisplayText(name, MAX_NAME_LENGTH);
+    if (!safeName) {
+      return { ok: false, reason: '이름을 입력해 주세요.' };
+    }
+
+    const updated = {
+      ...participant,
+      name: safeName,
+      lastSeenAt: this.now().toISOString(),
+    };
+    this.participants.set(clientId, updated);
+    for (const [normalizedName, candidate] of this.candidates) {
+      if (candidate.createdByClientId === clientId) {
+        this.candidates.set(normalizedName, { ...candidate, createdByName: safeName });
+      }
+    }
+    return { ok: true, participant: updated, state: this.snapshot() };
   }
 
   addCandidate({ clientId, name }) {
@@ -146,6 +175,47 @@ export class RoomStore {
     if (this.roulette.status !== 'spinning') return this.snapshot();
     this.roulette = { ...this.roulette, status: 'completed' };
     return this.snapshot();
+  }
+
+  clearAllCandidates({ clientId }) {
+    const participant = this.participants.get(clientId);
+    if (!participant) {
+      return { ok: false, reason: '먼저 이름을 입력하고 참여해 주세요.' };
+    }
+
+    if (this.roulette.status === 'spinning') {
+      return { ok: false, reason: '룰렛이 도는 중에는 후보를 초기화할 수 없어요.' };
+    }
+
+    const removedCount = this.candidates.size;
+    this.candidates.clear();
+    this.roulette = createInitialRouletteState();
+    return { ok: true, removedCount, state: this.snapshot() };
+  }
+
+  clearMyCandidates({ clientId }) {
+    const participant = this.participants.get(clientId);
+    if (!participant) {
+      return { ok: false, reason: '먼저 이름을 입력하고 참여해 주세요.' };
+    }
+
+    if (this.roulette.status === 'spinning') {
+      return { ok: false, reason: '룰렛이 도는 중에는 후보를 초기화할 수 없어요.' };
+    }
+
+    let removedCount = 0;
+    for (const [normalizedName, candidate] of this.candidates.entries()) {
+      if (candidate.createdByClientId === participant.clientId) {
+        this.candidates.delete(normalizedName);
+        removedCount += 1;
+      }
+    }
+
+    if (removedCount > 0) {
+      this.roulette = createInitialRouletteState();
+    }
+
+    return { ok: true, removedCount, state: this.snapshot() };
   }
 
   snapshot() {

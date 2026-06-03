@@ -30,6 +30,16 @@
           <div class="presence">
             <span id="participantCount">0명 접속 중</span>
             <div id="avatars" class="avatars" aria-label="접속자"></div>
+            <div class="my-profile" aria-label="내 이름">
+              <span class="my-name-chip">나: <strong id="myNameText">-</strong></span>
+              <button id="editNameButton" class="name-edit-button" type="button">이름 변경</button>
+              <form id="nameEditForm" class="name-edit-form hidden">
+                <label class="sr-only" for="editNameInput">새 이름</label>
+                <input id="editNameInput" maxlength="24" autocomplete="nickname" placeholder="새 이름" />
+                <button type="submit">저장</button>
+                <button id="cancelNameButton" type="button">취소</button>
+              </form>
+            </div>
           </div>
         </header>
 
@@ -63,6 +73,11 @@
                 <span id="candidateCount">0개</span>
               </div>
               <ul id="candidateList" class="candidate-list"></ul>
+              <div class="reset-actions" aria-label="후보 초기화">
+                <button id="clearMyButton" class="secondary-action" type="button" disabled>내 후보 지우기</button>
+                <button id="clearAllButton" class="danger-action" type="button" disabled>전체 후보 초기화</button>
+              </div>
+              <p id="resetHint" class="reset-hint">룰렛이 도는 중에는 후보를 초기화할 수 없어요.</p>
             </section>
           </aside>
         </section>

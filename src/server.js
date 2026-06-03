@@ -34,8 +34,21 @@ io.on('connection', (socket) => {
     }
 
     socket.data.clientId = result.participant.clientId;
-    reply?.({ ok: true, clientId: result.participant.clientId });
+    reply?.({ ok: true, clientId: result.participant.clientId, name: result.participant.name });
     io.emit('notice', { type: 'join', message: `${result.participant.name}님이 들어왔어요.` });
+    emitState();
+  });
+
+  socket.on('renameParticipant', ({ name } = {}, reply) => {
+    const result = store.renameParticipant({ clientId: socket.data.clientId, name });
+    if (!result.ok) {
+      reply?.(result);
+      socket.emit('notice', { type: 'error', message: result.reason });
+      return;
+    }
+
+    reply?.({ ok: true, participant: { clientId: result.participant.clientId, name: result.participant.name } });
+    socket.emit('notice', { type: 'rename', message: `이름을 “${result.participant.name}”로 변경했어요.` });
     emitState();
   });
 
@@ -69,6 +82,50 @@ io.on('connection', (socket) => {
       io.emit('rouletteCompleted', state.roulette);
       emitState();
     }, result.roulette.durationMs);
+  });
+
+  socket.on('clearMyCandidates', (_payload, reply) => {
+    const result = store.clearMyCandidates({ clientId: socket.data.clientId });
+    if (!result.ok) {
+      reply?.(result);
+      socket.emit('notice', { type: 'error', message: result.reason });
+      return;
+    }
+
+    reply?.({ ok: true, removedCount: result.removedCount });
+    const participantName = socket.data.clientId
+      ? store.snapshot().participants.find((participant) => participant.clientId === socket.data.clientId)?.name
+      : null;
+
+    if (result.removedCount === 0) {
+      socket.emit('notice', { type: 'candidateReset', message: '삭제할 내 후보가 없어요.' });
+      return;
+    }
+
+    io.emit('notice', {
+      type: 'candidateReset',
+      message: `${participantName || '참여자'}님이 본인이 등록한 후보 ${result.removedCount}개를 지웠어요.`,
+    });
+    emitState();
+  });
+
+  socket.on('clearAllCandidates', (_payload, reply) => {
+    const requesterName = socket.data.clientId
+      ? store.snapshot().participants.find((participant) => participant.clientId === socket.data.clientId)?.name
+      : null;
+    const result = store.clearAllCandidates({ clientId: socket.data.clientId });
+    if (!result.ok) {
+      reply?.(result);
+      socket.emit('notice', { type: 'error', message: result.reason });
+      return;
+    }
+
+    reply?.({ ok: true, removedCount: result.removedCount });
+    io.emit('notice', {
+      type: 'candidateReset',
+      message: `${requesterName || '참여자'}님이 전체 후보 ${result.removedCount}개를 초기화했어요.`,
+    });
+    emitState();
   });
 
   socket.on('requestState', () => {

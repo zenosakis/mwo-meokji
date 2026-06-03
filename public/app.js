@@ -15,6 +15,11 @@ const els = {
   nameInput: document.querySelector('#nameInput'),
   participantCount: document.querySelector('#participantCount'),
   avatars: document.querySelector('#avatars'),
+  myNameText: document.querySelector('#myNameText'),
+  editNameButton: document.querySelector('#editNameButton'),
+  nameEditForm: document.querySelector('#nameEditForm'),
+  editNameInput: document.querySelector('#editNameInput'),
+  cancelNameButton: document.querySelector('#cancelNameButton'),
   statusText: document.querySelector('#statusText'),
   wheel: document.querySelector('#wheel'),
   wheelCenter: document.querySelector('#wheelCenter'),
@@ -24,6 +29,9 @@ const els = {
   candidateInput: document.querySelector('#candidateInput'),
   candidateCount: document.querySelector('#candidateCount'),
   candidateList: document.querySelector('#candidateList'),
+  clearMyButton: document.querySelector('#clearMyButton'),
+  clearAllButton: document.querySelector('#clearAllButton'),
+  resetHint: document.querySelector('#resetHint'),
   toast: document.querySelector('#toast'),
 };
 
@@ -71,6 +79,34 @@ function setJoined(name) {
   joined = true;
   els.joinView.classList.add('hidden');
   els.mainView.classList.remove('hidden');
+}
+
+function currentParticipant() {
+  return state.participants.find((participant) => participant.clientId === clientId) || null;
+}
+
+function closeNameEditor() {
+  els.nameEditForm.classList.add('hidden');
+}
+
+function openNameEditor() {
+  const currentName = currentParticipant()?.name || localStorage.getItem('mwo-meokji.name') || '';
+  els.editNameInput.value = currentName;
+  els.nameEditForm.classList.remove('hidden');
+  els.editNameInput.focus();
+  els.editNameInput.select();
+}
+
+function renderMyProfile() {
+  const participant = currentParticipant();
+  const name = participant?.name || localStorage.getItem('mwo-meokji.name') || '-';
+  els.myNameText.textContent = name;
+  els.editNameButton.disabled = !joined || !participant;
+
+  if (participant) {
+    localStorage.setItem('mwo-meokji.name', participant.name);
+    els.nameInput.value = participant.name;
+  }
 }
 
 function renderParticipants() {
@@ -164,6 +200,24 @@ function renderCandidates() {
   }
 }
 
+function renderResetControls() {
+  const myCandidateCount = state.candidates.filter((candidate) => candidate.createdByClientId === clientId).length;
+  const isSpinning = state.roulette?.status === 'spinning';
+  const hasCandidates = state.candidates.length > 0;
+
+  els.clearMyButton.disabled = !joined || isSpinning || myCandidateCount === 0;
+  els.clearMyButton.textContent = myCandidateCount > 0 ? `내 후보 ${myCandidateCount}개 지우기` : '내 후보 없음';
+  els.clearAllButton.disabled = !joined || isSpinning || !hasCandidates;
+
+  if (isSpinning) {
+    els.resetHint.textContent = '룰렛이 도는 중에는 후보를 초기화할 수 없어요.';
+  } else if (!hasCandidates) {
+    els.resetHint.textContent = '초기화할 후보가 없어요.';
+  } else {
+    els.resetHint.textContent = '내 후보만 지우거나, 모두의 후보를 전체 초기화할 수 있어요.';
+  }
+}
+
 function renderRouletteStatus() {
   const { candidates, roulette } = state;
   els.spinButton.disabled = !joined || !candidates.length || roulette.status === 'spinning';
@@ -200,8 +254,10 @@ function renderRouletteStatus() {
 
 function render() {
   renderParticipants();
+  renderMyProfile();
   renderWheel();
   renderCandidates();
+  renderResetControls();
   renderRouletteStatus();
 }
 
@@ -277,7 +333,7 @@ els.joinForm.addEventListener('submit', async (event) => {
   }
   clientId = result.clientId;
   localStorage.setItem('mwo-meokji.clientId', clientId);
-  setJoined(name);
+  setJoined(result.name || name);
 });
 
 els.candidateForm.addEventListener('submit', async (event) => {
@@ -299,11 +355,85 @@ els.spinButton.addEventListener('click', async () => {
   }
 });
 
+els.clearMyButton.addEventListener('click', async () => {
+  const myCandidateCount = state.candidates.filter((candidate) => candidate.createdByClientId === clientId).length;
+  if (myCandidateCount === 0) {
+    showToast('삭제할 내 후보가 없어요.');
+    return;
+  }
+
+  const confirmed = globalThis.confirm(`내가 등록한 후보 ${myCandidateCount}개만 지울까요?`);
+  if (!confirmed) return;
+
+  const result = await emitWithAck('clearMyCandidates', {});
+  if (!result?.ok) {
+    showToast(result?.reason || '내 후보를 초기화할 수 없어요.');
+    return;
+  }
+  showToast(result.removedCount > 0 ? `내 후보 ${result.removedCount}개를 지웠어요.` : '삭제할 내 후보가 없어요.');
+});
+
+els.clearAllButton.addEventListener('click', async () => {
+  const totalCount = state.candidates.length;
+  if (totalCount === 0) {
+    showToast('초기화할 후보가 없어요.');
+    return;
+  }
+
+  const confirmed = globalThis.confirm(`모든 사용자가 등록한 후보 ${totalCount}개를 초기화할까요?\n이 작업은 모두에게 바로 반영됩니다.`);
+  if (!confirmed) return;
+
+  const result = await emitWithAck('clearAllCandidates', {});
+  if (!result?.ok) {
+    showToast(result?.reason || '전체 후보를 초기화할 수 없어요.');
+    return;
+  }
+  showToast(`전체 후보 ${result.removedCount}개를 초기화했어요.`);
+});
+
+els.editNameButton.addEventListener('click', () => {
+  openNameEditor();
+});
+
+els.cancelNameButton.addEventListener('click', () => {
+  closeNameEditor();
+});
+
+els.nameEditForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const name = els.editNameInput.value.trim();
+  const currentName = currentParticipant()?.name || localStorage.getItem('mwo-meokji.name') || '';
+
+  if (!name) {
+    showToast('이름을 입력해 주세요.');
+    return;
+  }
+
+  if (name === currentName) {
+    showToast('이미 같은 이름이에요.');
+    closeNameEditor();
+    return;
+  }
+
+  const result = await emitWithAck('renameParticipant', { name });
+  if (!result?.ok) {
+    showToast(result?.reason || '이름을 변경할 수 없어요.');
+    return;
+  }
+
+  localStorage.setItem('mwo-meokji.name', result.participant.name);
+  closeNameEditor();
+});
+
 socket.on('connect', () => {
   const savedName = localStorage.getItem('mwo-meokji.name');
   if (savedName) {
     emitWithAck('join', { clientId, name: savedName }).then((result) => {
-      if (result?.ok) setJoined(savedName);
+      if (result?.ok) {
+        clientId = result.clientId;
+        localStorage.setItem('mwo-meokji.clientId', clientId);
+        setJoined(result.name || savedName);
+      }
     });
   } else {
     els.nameInput.focus();
